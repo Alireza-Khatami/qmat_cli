@@ -127,3 +127,5 @@ extra/
 off_analysis.csv
 copy_to_dataset.sh
 vcglib/*
+# Spike/structural-MAT experiment outputs
+experiments/
