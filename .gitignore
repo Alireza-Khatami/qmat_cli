@@ -46,3 +46,5 @@ nul
 
 
 library/*
+# Spike/structural-MAT experiment outputs
+experiments/

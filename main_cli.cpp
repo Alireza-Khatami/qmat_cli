@@ -15,12 +15,14 @@
  *   --simplify <N>     Simplify to N vertices (default: no simplification)
  *   --k <value>        K factor for slab initialization (default: 0.00001)
  *   --output <prefix>  Output file prefix (default: input filename without extension)
+ *   --out <dir>        Directory where all outputs (intermediate + final) are saved
  *   --help             Show this help message
  *
  * Examples:
  *   qmat_cli model.off
  *   qmat_cli model.obj
  *   qmat_cli model.obj --simplify 500 --k 0.0001 --output result
+ *   qmat_cli model.obj --simplify 500 --out /path/to/output/dir
  */
 
 #include <iostream>
@@ -28,6 +30,7 @@
 #include <string>
 #include <cstring>
 #include <ctime>
+#include <filesystem>
 #include "ThreeDimensionalShape.h"
 #include "ObjLoader.h"
 
@@ -35,7 +38,8 @@
 struct CLIOptions {
     std::string inputFile;
     std::string outputPrefix;
-    int simplifyTarget = -1;  // -1 means no simplification
+    std::string outDir;         // --out: directory for all outputs
+    int simplifyTarget = -1;   // -1 means no simplification
     double k = 0.00001;
     bool showHelp = false;
     bool valid = true;
@@ -54,11 +58,13 @@ void printUsage(const char* programName) {
               << "  --simplify <N>     Simplify to N vertices (default: no simplification)\n"
               << "  --k <value>        K factor for slab initialization (default: 0.00001)\n"
               << "  --output <prefix>  Output file prefix (default: input filename)\n"
+              << "  --out <dir>        Directory for all outputs; created if absent\n"
               << "  --help             Show this help message\n\n"
               << "Examples:\n"
               << "  " << programName << " model.off\n"
               << "  " << programName << " model.obj\n"
-              << "  " << programName << " model.obj --simplify 500 --k 0.0001 --output result\n";
+              << "  " << programName << " model.obj --simplify 500 --k 0.0001 --output result\n"
+              << "  " << programName << " model.obj --simplify 500 --out results/\n";
 }
 
 CLIOptions parseArguments(int argc, char* argv[]) {
@@ -123,6 +129,14 @@ CLIOptions parseArguments(int argc, char* argv[]) {
             }
             options.outputPrefix = argv[++i];
         }
+        else if (arg == "--out") {
+            if (i + 1 >= argc) {
+                options.valid = false;
+                options.errorMessage = "--out requires a directory path.";
+                return options;
+            }
+            options.outDir = argv[++i];
+        }
         else if (arg[0] == '-') {
             options.valid = false;
             options.errorMessage = "Unknown option: " + arg;
@@ -181,10 +195,24 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
+    // Compute the effective stem used for all output files.
+    // If --out <dir> is given, create the directory and route all outputs there
+    // using the basename of outputPrefix as the filename stem.
+    std::string effectiveStem = options.outputPrefix;
+    if (!options.outDir.empty()) {
+        std::filesystem::create_directories(options.outDir);
+        std::string base = options.outputPrefix;
+        size_t sep = base.find_last_of("/\\");
+        if (sep != std::string::npos) base = base.substr(sep + 1);
+        effectiveStem = (std::filesystem::path(options.outDir) / base).string();
+    }
+
     std::cout << "QMAT CLI - Medial Axis Computation" << std::endl;
     std::cout << "===================================" << std::endl;
     std::cout << "Input file: " << options.inputFile << std::endl;
-    std::cout << "Output prefix: " << options.outputPrefix << std::endl;
+    std::cout << "Output stem: " << effectiveStem << std::endl;
+    if (!options.outDir.empty())
+        std::cout << "Output dir:  " << options.outDir << std::endl;
     std::cout << "K value: " << options.k << std::endl;
     if (options.simplifyTarget > 0) {
         std::cout << "Simplify target: " << options.simplifyTarget << " vertices" << std::endl;
@@ -254,7 +282,7 @@ int main(int argc, char* argv[]) {
     shape.input.domain = domain;
     shape.input_nmm.domain = domain;
     shape.input_nmm.pmesh = &shape.input;
-    shape.input_nmm.meshname = options.outputPrefix;
+    shape.input_nmm.meshname = effectiveStem;
 
     // Step 3: Compute Delaunay Triangulation and Medial Axis
     std::cout << "Computing Delaunay Triangulation..." << std::endl;
@@ -268,7 +296,7 @@ int main(int argc, char* argv[]) {
     shape.ComputeInputNMM();
     long maTime = clock() - startTime;
     std::cout << "  MA computation time: " << maTime << " ms" << std::endl;
-    std::cout << "  Raw MA exported to: " << options.outputPrefix << ".ma" << std::endl;
+    std::cout << "  Raw MA exported to: " << effectiveStem << ".ma" << std::endl;
 
     // Step 4: If simplification requested, load into slab mesh and simplify
     if (options.simplifyTarget > 0) {
@@ -288,7 +316,7 @@ int main(int argc, char* argv[]) {
         shape.slab_mesh.prevent_inversion = false;
 
         // Load the MA file we just exported into the slab mesh
-        std::string maFile =  options.outputPrefix + ".ma";
+        std::string maFile = effectiveStem + ".ma";
         shape.LoadInputNMM(maFile);
 
         std::cout << "  Loaded slab mesh with " << shape.slab_mesh.numVertices << " vertices" << std::endl;
@@ -323,10 +351,12 @@ int main(int argc, char* argv[]) {
             shape.slab_mesh.ComputeEdgesCone();
             shape.slab_mesh.ComputeFacesSimpleTriangles();
 
-            // Export simplified mesh
+            // Export simplified mesh (.ma and .ply)
             std::cout << "Exporting simplified MA..." << std::endl;
-            shape.slab_mesh.Export(options.outputPrefix);
-            std::cout << "  Simplified MA exported with prefix: " << options.outputPrefix << std::endl;
+            shape.slab_mesh.Export(effectiveStem);
+            std::cout << "  Simplified MA (.ma) exported with stem: " << effectiveStem << std::endl;
+            shape.slab_mesh.ExportPly(effectiveStem);
+            std::cout << "  Simplified MA (.ply) exported to: " << effectiveStem << ".ply" << std::endl;
         }
     }
 

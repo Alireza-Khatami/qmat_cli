@@ -85,6 +85,7 @@ public:
 	unsigned index;
 	Sphere centroid;
 	Wm4::Vector3d normal;
+	bool winding_flipped = false; // set by FixFaceNormals; used by ExportPly to reverse vertex order
 
 public:
 	SimpleTriangle st[2];

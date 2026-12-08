@@ -160,7 +160,9 @@ public:
 	double GetRatioHyperbolicEuclid(unsigned eid);
 
 	void ExportSimplifyResult();
+	void FixFaceNormals();
 	void Export(string fname);
+	void ExportPly(string fname);
 
 public:
 	void clear();
