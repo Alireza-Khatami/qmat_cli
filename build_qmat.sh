@@ -23,6 +23,7 @@ echo "=== Configuring with CMake ==="
     -DCMAKE_PREFIX_PATH="$QNDF" \
     -DEigen3_DIR="$QNDF/share/eigen3/cmake" \
     -DCMAKE_FIND_PACKAGE_PREFER_CONFIG=ON \
+    -DEIGEN3_INCLUDE_DIR="$QNDF/include/eigen3" \
     -DCMAKE_CXX_COMPILER="$QNDF/bin/x86_64-conda-linux-gnu-g++"
 
 # Build
